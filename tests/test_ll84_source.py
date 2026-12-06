@@ -42,12 +42,9 @@ def test_file_hash_is_the_exact_bytes_and_row_order_does_not_change_rows_hash(tm
     assert disclosure.calendar_year == 2024
     assert disclosure.rows == 1
     assert disclosure.frame[BBL].tolist() == ["2000020002"]
-    other = ll84_source._disclosure_from_bytes(
-        reversed_rows,
-        "other.csv",
-        2024,
-        filter_year=True,
-    )
+    other_path = tmp_path / "reversed.csv"
+    other_path.write_bytes(reversed_rows)
+    other = ll84_source.load_ll84_disclosure(str(other_path), 2024)
     assert other.rows_sha256 == disclosure.rows_sha256
     assert other.file_sha256 != disclosure.file_sha256
 
@@ -61,9 +58,9 @@ def test_download_keeps_the_latest_year_and_records_the_url(monkeypatch):
 
     def fake_download(url=ll84_source.LL84_OPEN_DATA_CSV_URL):
         assert url == ll84_source.LL84_OPEN_DATA_CSV_URL
-        return payload
+        return ll84_source.Ll84File(source=url, payload=payload)
 
-    monkeypatch.setattr(ll84_source, "download_ll84_bytes", fake_download)
+    monkeypatch.setattr(ll84_source, "download_ll84_file", fake_download)
     disclosure = ll84_source.load_ll84_disclosure(None, None)
 
     assert disclosure.source == ll84_source.LL84_OPEN_DATA_CSV_URL
@@ -71,24 +68,20 @@ def test_download_keeps_the_latest_year_and_records_the_url(monkeypatch):
     assert disclosure.rows == 2
     assert disclosure.file_sha256 == hashlib.sha256(payload).hexdigest()
     changed = payload.replace(b"2024", b"2030", 1)
-    changed_disclosure = ll84_source._disclosure_from_bytes(
-        changed,
-        disclosure.source,
-        None,
-        filter_year=True,
-    )
+    changed_disclosure = ll84_source.Ll84File(
+        source=disclosure.source,
+        payload=changed,
+    ).disclosure(None)
     assert changed_disclosure.rows_sha256 != disclosure.rows_sha256
 
 
 def test_missing_requested_year_names_the_available_years():
     payload = _csv_bytes(_row("1000010001", 2024, 1))
     with pytest.raises(ll84_source.Ll84SourceError, match="Available years: 2024"):
-        ll84_source._disclosure_from_bytes(
-            payload,
-            "ll84.csv",
-            1999,
-            filter_year=True,
-        )
+        ll84_source.Ll84File(
+            source="ll84.csv",
+            payload=payload,
+        ).disclosure(1999)
 
 
 def test_download_failure_names_the_url(monkeypatch):
@@ -97,7 +90,7 @@ def test_download_failure_names_the_url(monkeypatch):
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     with pytest.raises(ll84_source.Ll84SourceError, match="5zyy-y8am"):
-        ll84_source.download_ll84_bytes()
+        ll84_source.download_ll84_file()
 
 
 def test_manifest_uses_unfiltered_when_no_year_is_requested(tmp_path: Path):

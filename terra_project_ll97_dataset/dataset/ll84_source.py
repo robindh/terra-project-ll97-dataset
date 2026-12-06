@@ -144,14 +144,92 @@ def rows_sha256(frame: pd.DataFrame) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def download_ll84_bytes(url: str = LL84_OPEN_DATA_CSV_URL) -> bytes:
+@dataclass(frozen=True)
+class Ll84File:
+    """One LL84 CSV together with the place it was read from.
+
+    Attributes:
+        source: Local path or the Open Data export URL.
+        payload: Exact CSV bytes from that place.
+    """
+
+    source: str
+    payload: bytes
+
+    def disclosure(self, year: int | None) -> Ll84Disclosure:
+        """Return the rows for one calendar year.
+
+        Args:
+            year: Year to keep. The latest year in the file is used
+                when this is None.
+
+        Returns:
+            Rows for that year and the fingerprint of this file.
+
+        Raises:
+            Ll84SourceError: The requested year cannot be selected.
+        """
+        frame, chosen = select_ll84_calendar_year(
+            read_ll84_csv(self.payload),
+            year,
+        )
+        return self._disclosure(frame, chosen)
+
+    def unfiltered_disclosure(self) -> Ll84Disclosure:
+        """Return every row, without selecting a calendar year.
+
+        Returns:
+            All rows and the fingerprint of this file.
+        """
+        return self._disclosure(read_ll84_csv(self.payload), None)
+
+    def _disclosure(
+        self,
+        frame: pd.DataFrame,
+        year: int | None,
+    ) -> Ll84Disclosure:
+        """Build the fingerprint for rows taken from this file.
+
+        Args:
+            frame: Rows that the run will use.
+            year: Calendar year those rows belong to, or None when the
+                file was not filtered.
+
+        Returns:
+            The rows and this file's fingerprint.
+        """
+        return Ll84Disclosure(
+            frame=frame,
+            source=self.source,
+            calendar_year=year,
+            rows=len(frame),
+            file_sha256=hashlib.sha256(self.payload).hexdigest(),
+            rows_sha256=rows_sha256(frame),
+        )
+
+
+def read_ll84_file(path: str) -> Ll84File:
+    """Read a local LL84 CSV.
+
+    Args:
+        path: Existing CSV path. Recorded as the manifest source.
+
+    Returns:
+        The file bytes and that path.
+    """
+    with open(path, "rb") as handle:
+        return Ll84File(source=path, payload=handle.read())
+
+
+def download_ll84_file(url: str = LL84_OPEN_DATA_CSV_URL) -> Ll84File:
     """Download the NYC Open Data LL84 export.
 
     Args:
-        url: CSV export address. Defaults to dataset 5zyy-y8am.
+        url: CSV export address. Defaults to dataset 5zyy-y8am and is
+            recorded as the manifest source.
 
     Returns:
-        The export bytes, including every calendar year.
+        The export bytes and that URL.
 
     Raises:
         Ll84SourceError: The download failed.
@@ -165,46 +243,12 @@ def download_ll84_bytes(url: str = LL84_OPEN_DATA_CSV_URL) -> bytes:
             request,
             timeout=DOWNLOAD_TIMEOUT_SECONDS,
         ) as response:
-            return response.read()
+            payload = response.read()
     except urllib.error.URLError as error:
         raise Ll84SourceError(
             f"Could not download LL84 data from {url}: {error.reason}"
         ) from error
-
-
-def _disclosure_from_bytes(
-    payload: bytes,
-    source: str,
-    year: int | None,
-    filter_year: bool,
-) -> Ll84Disclosure:
-    """Build a disclosure from exact file bytes.
-
-    Args:
-        payload: Exact CSV bytes.
-        source: Path or URL recorded in the manifest.
-        year: Requested calendar year.
-        filter_year: True for a download, and for a local file when a
-            year was requested.
-
-    Returns:
-        Rows and the fingerprint of payload.
-
-    Raises:
-        Ll84SourceError: The requested year cannot be selected.
-    """
-    frame = read_ll84_csv(payload)
-    chosen = None
-    if filter_year:
-        frame, chosen = select_ll84_calendar_year(frame, year)
-    return Ll84Disclosure(
-        frame=frame,
-        source=source,
-        calendar_year=chosen,
-        rows=len(frame),
-        file_sha256=hashlib.sha256(payload).hexdigest(),
-        rows_sha256=rows_sha256(frame),
-    )
+    return Ll84File(source=url, payload=payload)
 
 
 def load_ll84_disclosure(
@@ -228,17 +272,8 @@ def load_ll84_disclosure(
             cannot be selected.
     """
     if path is None:
-        return _disclosure_from_bytes(
-            download_ll84_bytes(),
-            LL84_OPEN_DATA_CSV_URL,
-            year,
-            filter_year=True,
-        )
-    with open(path, "rb") as handle:
-        payload = handle.read()
-    return _disclosure_from_bytes(
-        payload,
-        path,
-        year,
-        filter_year=year is not None,
-    )
+        return download_ll84_file().disclosure(year)
+    ll84_file = read_ll84_file(path)
+    if year is None:
+        return ll84_file.unfiltered_disclosure()
+    return ll84_file.disclosure(year)
