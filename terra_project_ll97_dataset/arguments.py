@@ -1,8 +1,8 @@
 """Command-line arguments for the LL97 dataset builder.
 
-Required inputs are the LL97 covered-buildings file and a directory
-for the two output CSVs. The LL84 disclosure can be a local CSV or the
-NYC Open Data export. A missing output directory is created, including
+The only required input is a directory for the two output CSVs. The
+LL97 covered-buildings list and the LL84 disclosure can each be a local
+file or a download. A missing output directory is created, including
 any missing parent directories. The carbon-limit table defaults to the
 copy shipped with this package, so the default resolves correctly from
 any working directory.
@@ -105,8 +105,10 @@ class BuildDatasetArguments:
         self.parser.add_argument(
             "--ll97_dataset",
             type=_file_path,
-            required=True,
-            help="location of the .csv file that contains the LL97 dataset",
+            help=(
+                "LL97 covered-buildings CSV. When omitted, the DOB "
+                "Covered Buildings List is downloaded"
+            ),
         )
         self.parser.add_argument(
             "--ll84_dataset",

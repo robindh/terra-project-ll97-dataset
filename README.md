@@ -56,23 +56,26 @@ The tool creates `--output_dir` when that folder does not exist, including any m
 
 ```bash
 poetry run python -m terra_project_ll97_dataset.build_dataset \
-    --ll97_dataset path/to/ll97_data.csv \
     --output_dir path/to/output_directory
 ```
+
+Omit `--ll97_dataset` to download the DOB Covered Buildings List for filing year 2026 (`cbl26.xlsx`). The workbook lists buildings for several sustainability laws. The run keeps rows marked `On LL97 CBL (Y/N)` as `Y`, and stores each building's BIN as `Building ID`. The list has one row per building. Buildings that share a BBL each keep that BBL's LL84 energy.
+
+To use a covered-buildings CSV you already have, pass it with `--ll97_dataset`. That file is used as-is. It is not filtered to a filing year.
 
 Omit `--ll84_dataset` to download the NYC Open Data LL84 export for dataset `5zyy-y8am`. That file contains every published calendar year, so the run keeps the latest year. Pass `--ll84_year 2024` to keep a different year.
 
 To use a CSV you already have, pass it with `--ll84_dataset`. That file is filtered only when `--ll84_year` is also set.
 
-Each run writes `ll84_source.txt` in the output directory and prints the same text. It records the source, the calendar year kept, the row count, `file_sha256` for the exact file bytes, and `rows_sha256` for the rows used in the calculations. Compare those two hashes with an earlier run. A different `file_sha256` means the disclosure file changed. A different `rows_sha256` means the rows that produced the numbers changed.
+Each run writes `ll97_source.txt` and `ll84_source.txt` in the output directory and prints the same text. Each file records the source, the row count, `file_sha256` for the exact file bytes, and `rows_sha256` for the rows used in the calculations. `ll97_source.txt` also records the filing year (`unfiltered` for a local CSV). `ll84_source.txt` records the calendar year kept. Compare those hashes with an earlier run. A different `file_sha256` means that input file changed. A different `rows_sha256` means the rows that produced the numbers changed.
 
 ### Required Arguments
 
-- `--ll97_dataset`: Path to an existing LL97 dataset CSV file
 - `--output_dir`: Directory where output files will be saved. Created when it does not already exist.
 
 ### Optional Arguments
 
+- `--ll97_dataset`: Path to an existing LL97 covered-buildings CSV. When omitted, the DOB Covered Buildings List is downloaded.
 - `--ll84_dataset`: Path to an existing LL84 disclosure CSV. When omitted, the NYC Open Data export is downloaded.
 - `--ll84_year`: Calendar year to keep from the LL84 disclosure. A download uses the latest year in the file when this is omitted.
 - `--carbon_emissions_by_building_type`: Path to the carbon emissions thresholds file. The default is the table shipped with this package, and that default works from any working directory.
@@ -80,11 +83,11 @@ Each run writes `ll84_source.txt` in the output directory and prints the same te
 
 Each run prints how many LL97 buildings had no matching LL84 row. Those buildings remain in both output files with energy use of zero. A count of zero means every LL97 building matched.
 
-A missing expected LL84 header stops the run. The error names every missing column.
+A missing expected LL84 header stops the run. The error names every missing column. A Covered Buildings List that cannot be downloaded or read also stops the run, and the error names the missing sheet or column.
 
 ## Output Files
 
-The tool writes `ll84_source.txt` beside the two calculation files. That file is the fingerprint described above.
+The tool writes `ll97_source.txt` and `ll84_source.txt` beside the two calculation files. Those files are the fingerprints described above.
 
 The tool generates two main output files:
 

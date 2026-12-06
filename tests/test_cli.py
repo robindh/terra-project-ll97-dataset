@@ -19,14 +19,38 @@ def _read_frame(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, index_col="BBL", dtype={"BBL": "string"})
 
 
-def _assert_unfiltered_manifest(result, output_dir: Path, ll84_path: Path, trailing: str):
-    manifest = (output_dir / "ll84_source.txt").read_text()
-    digest = hashlib.sha256(ll84_path.read_bytes()).hexdigest()
-    assert manifest.startswith(f"source: {ll84_path}\n")
-    assert "calendar_year: unfiltered\n" in manifest
-    assert f"file_sha256: {digest}\n" in manifest
-    assert "rows_sha256: " in manifest
-    assert result.stdout == manifest + trailing
+def _source_manifest(
+    manifest_path: Path,
+    source_path: Path,
+    year_line: str,
+) -> str:
+    text = manifest_path.read_text()
+    digest = hashlib.sha256(source_path.read_bytes()).hexdigest()
+    assert text.startswith(f"source: {source_path}\n")
+    assert f"{year_line}\n" in text
+    assert f"file_sha256: {digest}\n" in text
+    assert "rows_sha256: " in text
+    return text
+
+
+def _assert_unfiltered_manifests(
+    result,
+    output_dir: Path,
+    ll97_path: Path,
+    ll84_path: Path,
+    trailing: str,
+):
+    ll97_manifest = _source_manifest(
+        output_dir / "ll97_source.txt",
+        ll97_path,
+        "filing_year: unfiltered",
+    )
+    ll84_manifest = _source_manifest(
+        output_dir / "ll84_source.txt",
+        ll84_path,
+        "calendar_year: unfiltered",
+    )
+    assert result.stdout == ll97_manifest + ll84_manifest + trailing
 
 
 def test_help_exits_zero_and_still_accepts_verbose():
@@ -39,10 +63,25 @@ def test_help_exits_zero_and_still_accepts_verbose():
     )
     assert result.returncode == 0
     assert "--ll97_dataset" in result.stdout
+    assert "Covered Buildings List" in result.stdout
     assert "--ll84_dataset" in result.stdout
     assert "--ll84_year" in result.stdout
     assert "--output_dir" in result.stdout
     assert "--verbose" in result.stdout
+
+
+def test_ll97_dataset_can_be_omitted(tmp_path):
+    output_dir = tmp_path / "out"
+    output_dir.mkdir()
+    args = BuildDatasetArguments().parser.parse_args(
+        [
+            "--ll84_dataset",
+            str(FIXTURES / "ll84_synthetic.csv"),
+            "--output_dir",
+            str(output_dir),
+        ]
+    )
+    assert args.ll97_dataset is None
 
 
 def test_missing_output_directory_is_created(tmp_path):
@@ -127,11 +166,11 @@ def test_unmatched_ll97_building_is_reported(tmp_path):
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    ll84_path = FIXTURES / "ll84_synthetic.csv"
-    _assert_unfiltered_manifest(
+    _assert_unfiltered_manifests(
         result,
         output_dir,
-        ll84_path,
+        ll97,
+        FIXTURES / "ll84_synthetic.csv",
         (
             "1 of 4 LL97 buildings had no LL84 match. "
             "That row stays in the output with zero energy use.\n"
@@ -242,11 +281,11 @@ def test_run_from_another_working_directory_matches_golden(tmp_path):
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    ll84_path = FIXTURES / "ll84_synthetic.csv"
-    _assert_unfiltered_manifest(
+    _assert_unfiltered_manifests(
         result,
         output_dir,
-        ll84_path,
+        FIXTURES / "ll97_synthetic.csv",
+        FIXTURES / "ll84_synthetic.csv",
         "All 3 LL97 buildings matched an LL84 row.\n",
     )
     pdt.assert_frame_equal(

@@ -17,6 +17,7 @@ from terra_project_ll97_dataset.calculator import energy_unit_conversion
 from terra_project_ll97_dataset.calculator import penalties
 from terra_project_ll97_dataset.dataset import data_cleansing
 from terra_project_ll97_dataset.dataset import ll84_source
+from terra_project_ll97_dataset.dataset import ll97_source
 from terra_project_ll97_dataset.util import common
 
 
@@ -266,10 +267,7 @@ class DatasetBuilder:
         The index is the normalized key. The original LL84 BBL text is kept
         as its own column. Rows present only in LL97 stay in the result.
         """
-        ll97_df = pd.read_csv(
-            self.arguments.ll97_dataset,
-            dtype={"BBL": "string"},
-        )
+        ll97_df = self._load_ll97_covered_buildings()
         ll97_df["BBL"] = ll97_df["BBL"].apply(data_cleansing.normalise_bbl)
         ll97_df_indexed = ll97_df.set_index("BBL").sort_index().fillna(pd.NA)
 
@@ -295,6 +293,34 @@ class DatasetBuilder:
         self._joined_dataset = data_cleansing.clean_format_numerical_columns(
             self._joined_dataset
         )
+
+    def _load_ll97_covered_buildings(self) -> pd.DataFrame:
+        """Load the covered-buildings list and record its fingerprint.
+
+        The fingerprint is printed and written to ll97_source.txt in
+        the output directory. file_sha256 identifies the exact file.
+        rows_sha256 identifies the rows used for the calculations.
+
+        Returns:
+            Covered-building rows. A download has already kept only the
+            rows marked on the LL97 list.
+
+        Raises:
+            ll97_source.Ll97SourceError: The download failed, or the
+                workbook cannot be read as the Covered Buildings List.
+        """
+        disclosure = ll97_source.load_ll97_covered_buildings(
+            getattr(self.arguments, "ll97_dataset", None),
+        )
+        manifest = disclosure.manifest()
+        print(manifest, end="")
+        manifest_path = os.path.join(
+            self.arguments.output_dir,
+            "ll97_source.txt",
+        )
+        with open(manifest_path, "w", encoding="utf-8") as handle:
+            handle.write(manifest)
+        return disclosure.frame
 
     def _load_ll84_disclosure(self) -> pd.DataFrame:
         """Load the LL84 disclosure and record the file fingerprint.
