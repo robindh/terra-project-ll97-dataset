@@ -207,48 +207,51 @@ class Ll84File:
             rows_sha256=rows_sha256(frame),
         )
 
+    @classmethod
+    def from_path(cls, path: str) -> "Ll84File":
+        """Read a local LL84 CSV and keep that path as the source.
 
-def read_ll84_file(path: str) -> Ll84File:
-    """Read a local LL84 CSV.
+        Args:
+            path: Existing CSV path. Recorded as the manifest source.
 
-    Args:
-        path: Existing CSV path. Recorded as the manifest source.
+        Returns:
+            The file bytes and that path.
+        """
+        with open(path, "rb") as handle:
+            return cls(source=path, payload=handle.read())
 
-    Returns:
-        The file bytes and that path.
-    """
-    with open(path, "rb") as handle:
-        return Ll84File(source=path, payload=handle.read())
+    @classmethod
+    def from_url(
+        cls,
+        url: str = LL84_OPEN_DATA_CSV_URL,
+    ) -> "Ll84File":
+        """Download the NYC Open Data LL84 export and keep that URL.
 
+        Args:
+            url: CSV export address. Defaults to dataset 5zyy-y8am and
+                is recorded as the manifest source.
 
-def download_ll84_file(url: str = LL84_OPEN_DATA_CSV_URL) -> Ll84File:
-    """Download the NYC Open Data LL84 export.
+        Returns:
+            The export bytes and that URL.
 
-    Args:
-        url: CSV export address. Defaults to dataset 5zyy-y8am and is
-            recorded as the manifest source.
-
-    Returns:
-        The export bytes and that URL.
-
-    Raises:
-        Ll84SourceError: The download failed.
-    """
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "terra-project-ll97-dataset"},
-    )
-    try:
-        with urllib.request.urlopen(
-            request,
-            timeout=DOWNLOAD_TIMEOUT_SECONDS,
-        ) as response:
-            payload = response.read()
-    except urllib.error.URLError as error:
-        raise Ll84SourceError(
-            f"Could not download LL84 data from {url}: {error.reason}"
-        ) from error
-    return Ll84File(source=url, payload=payload)
+        Raises:
+            Ll84SourceError: The download failed.
+        """
+        request = urllib.request.Request(
+            url,
+            headers={"User-Agent": "terra-project-ll97-dataset"},
+        )
+        try:
+            with urllib.request.urlopen(
+                request,
+                timeout=DOWNLOAD_TIMEOUT_SECONDS,
+            ) as response:
+                payload = response.read()
+        except urllib.error.URLError as error:
+            raise Ll84SourceError(
+                f"Could not download LL84 data from {url}: {error.reason}"
+            ) from error
+        return cls(source=url, payload=payload)
 
 
 def load_ll84_disclosure(
@@ -272,8 +275,8 @@ def load_ll84_disclosure(
             cannot be selected.
     """
     if path is None:
-        return download_ll84_file().disclosure(year)
-    ll84_file = read_ll84_file(path)
+        return Ll84File.from_url().disclosure(year)
+    ll84_file = Ll84File.from_path(path)
     if year is None:
         return ll84_file.unfiltered_disclosure()
     return ll84_file.disclosure(year)

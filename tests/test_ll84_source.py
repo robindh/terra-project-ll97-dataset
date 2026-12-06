@@ -56,11 +56,15 @@ def test_download_keeps_the_latest_year_and_records_the_url(monkeypatch):
         _row("2000020002", 2024, 4),
     )
 
-    def fake_download(url=ll84_source.LL84_OPEN_DATA_CSV_URL):
+    def fake_from_url(cls, url=ll84_source.LL84_OPEN_DATA_CSV_URL):
         assert url == ll84_source.LL84_OPEN_DATA_CSV_URL
-        return ll84_source.Ll84File(source=url, payload=payload)
+        return cls(source=url, payload=payload)
 
-    monkeypatch.setattr(ll84_source, "download_ll84_file", fake_download)
+    monkeypatch.setattr(
+        ll84_source.Ll84File,
+        "from_url",
+        classmethod(fake_from_url),
+    )
     disclosure = ll84_source.load_ll84_disclosure(None, None)
 
     assert disclosure.source == ll84_source.LL84_OPEN_DATA_CSV_URL
@@ -90,7 +94,7 @@ def test_download_failure_names_the_url(monkeypatch):
 
     monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
     with pytest.raises(ll84_source.Ll84SourceError, match="5zyy-y8am"):
-        ll84_source.download_ll84_file()
+        ll84_source.Ll84File.from_url()
 
 
 def test_manifest_uses_unfiltered_when_no_year_is_requested(tmp_path: Path):
