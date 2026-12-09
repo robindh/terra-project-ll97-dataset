@@ -1,0 +1,112 @@
+name: Claude Code Review
+
+# A full review of every pull request, in two passes:
+# 1. A bug review (code-review plugin) that checks each finding with a second
+#    agent before posting it as an inline comment.
+# 2. A quality review (pr-review-toolkit) covering comments, tests, error
+#    handling, type design, general code quality and simplification.
+# The review only reads code and comments on the PR: it never runs tests or
+# other commands, and never edits files.
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+# A new push to the same PR cancels the review still running for the old one.
+concurrency:
+  group: claude-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  claude-review:
+    # Drafts are reviewed once they are marked ready (ready_for_review).
+    # PRs from forks are skipped: GitHub doesn't give them this repository's
+    # secrets, so the review couldn't run. Don't switch to
+    # pull_request_target to work around that: it would run a stranger's
+    # code with the Claude token.
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # Bugs and CLAUDE.md violations only, each checked before it is posted.
+      # By design this plugin stops if Claude has already reviewed the PR, so
+      # it runs once per PR; the quality review below runs on every push.
+      - name: Bug review
+        id: bug-review
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
+          plugins: 'code-review@claude-code-plugins'
+          prompt: '/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
+          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)" --disallowedTools "Edit,Write,NotebookEdit"'
+
+      # Everything the bug review deliberately skips. The toolkit is built for
+      # local use and prints its report, so the prompt points it at the PR and
+      # asks it to post inline comments and a summary.
+      - name: Quality review
+        id: quality-review
+        # Run even if the bug review failed, but not after a cancellation.
+        if: ${{ !cancelled() }}
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
+          plugins: 'pr-review-toolkit@claude-code-plugins'
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Review this pull request for code quality, following the
+            /pr-review-toolkit:review-pr workflow with all applicable review
+            aspects (code, errors, tests, comments, types, simplify), running
+            its agents in parallel.
+
+            The repository is checked out at the PR's head commit, but
+            `git diff` shows nothing here. Get the changed files and the diff
+            with `gh pr view` and `gh pr diff`, and read files from the
+            checkout for context. Review only the code this PR changes, and
+            give each agent the PR title and description.
+
+            Read the PR's existing comments with `gh pr view --comments`.
+            Don't report an issue that an earlier Claude comment already
+            raised, unless it is still unfixed in a file this push changed.
+
+            This review only reads code and comments on it. Do not run
+            tests, builds, linters or any other command except `gh pr view`,
+            `gh pr diff` and `gh pr comment`. Do not edit, create or delete
+            files: where an agent would change code, describe the change in a
+            comment instead.
+
+            When the review is done:
+            1. Post each Critical and Important issue as an inline comment on
+               the line it concerns, using
+               `mcp__github_inline_comment__create_inline_comment` with
+               `confirmed: true`. Give its severity, what is wrong and how to
+               fix it. For a small, self-contained fix, include a suggestion
+               block that fixes the issue completely. Post one comment per
+               issue.
+            2. Post one summary comment with `gh pr comment`, titled
+               "## Code quality review", with sections for Critical,
+               Important and Suggestions. List each inline issue in one line
+               with its file and line, and give each suggestion in full. If
+               there is nothing to report, the summary says so in one line.
+            Post nothing else.
+          # Read-only: no tests, builds or edits. Skill and SlashCommand are
+          # blocked because the toolkit's /review-pr command grants itself
+          # unrestricted Bash.
+          claude_args: '--allowedTools "Task,Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)" --disallowedTools "Edit,Write,NotebookEdit,Skill,SlashCommand"'
+          # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
+          # or https://code.claude.com/docs/en/cli-reference for available options
