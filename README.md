@@ -125,7 +125,7 @@ source $(poetry env activate)
 poetry run pytest
 ```
 
-GitHub Actions runs this same command on Python 3.12 for every push and every pull request. The Tests workflow can also be started from the Actions tab.
+GitHub Actions runs this same command on Python 3.12 for every pull request and for every push to main. The Tests workflow can also be started from the Actions tab.
 
 ## Contributing
 
