@@ -40,3 +40,14 @@ def test_cost_is_consumption_times_price():
 
     assert get_cost_of_energy(prices, 2024, row) == expected
     assert get_cost_of_energy(prices, 2050, row) == expected
+
+
+def test_single_year_price_table():
+    prices = get_cost_of_energy_by_year_and_energy_type(2040, 2040)
+    assert list(prices) == [2040]
+    assert prices[2040]["Steam"] == 35.0
+
+
+def test_missing_fuel_column_adds_nothing_to_cost():
+    prices = get_cost_of_energy_by_year_and_energy_type(2024, 2024)
+    assert get_cost_of_energy(prices, 2024, pd.Series(dtype="float64")) == 0.0

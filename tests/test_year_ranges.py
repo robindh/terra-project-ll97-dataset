@@ -11,3 +11,10 @@ def test_year_periods_keep_current_labels_and_ranges():
         ("2040-2049", list(range(2040, 2050))),
         ("2050+", list(range(2050, 2051))),
     ]
+
+
+def test_periods_cover_each_year_from_2024_through_2050_once():
+    covered = []
+    for period in get_year_ranges():
+        covered.extend(period.years)
+    assert covered == list(range(2024, 2051))

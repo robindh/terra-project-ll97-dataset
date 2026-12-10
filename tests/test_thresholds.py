@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from terra_project_ll97_dataset.calculator.carbon_emissions_thresholds import (
+    emissions_limit_period_start_year,
     get_carbon_emissions_threshold_amounts,
     get_carbon_emissions_threshold_by_building_type_and_start_year,
     get_carbon_emissions_thresholds,
@@ -85,3 +86,33 @@ def test_threshold_amounts_match_the_row_calculation(threshold_table):
         get_carbon_emissions_thresholds(threshold_table, 2034, unknown),
     ]
     assert amounts.tolist() == expected
+
+
+def test_period_start_before_the_first_period_is_zero():
+    assert emissions_limit_period_start_year(2023) == 0
+
+
+def test_year_after_2050_uses_the_2050_limit(threshold_table):
+    row = _office_row()
+    assert get_carbon_emissions_thresholds(
+        threshold_table,
+        2051,
+        row,
+    ) == get_carbon_emissions_thresholds(threshold_table, 2050, row)
+
+
+def test_hospital_limit_uses_that_use_types_factor(threshold_table):
+    row = _office_row()
+    row["Largest Property Use Type"] = "Hospital (General Medical & Surgical)"
+    row["Largest Property Use Type - Gross Floor Area (ft²)"] = 100.0
+    hospital = threshold_table["Hospital (General Medical & Surgical)"]
+    office = threshold_table["Office"]
+    threshold = get_carbon_emissions_thresholds(threshold_table, 2024, row)
+    assert threshold == 100.0 * hospital["2024"]
+    assert threshold != 100.0 * office["2024"]
+
+
+def test_zero_floor_area_has_a_zero_limit(threshold_table):
+    row = _office_row()
+    row["Largest Property Use Type - Gross Floor Area (ft²)"] = 0.0
+    assert get_carbon_emissions_thresholds(threshold_table, 2030, row) == 0.0

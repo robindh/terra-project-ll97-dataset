@@ -34,3 +34,18 @@ def test_series_penalties_match_the_row_calculation():
         for emissions_value, limit in zip(emissions, limits, strict=True)
     ]
     assert amounts.tolist() == expected
+
+
+def test_penalty_reads_the_named_columns():
+    row = pd.Series({"e": 11.0, "limit": 10.0, "other": 99.0})
+    assert calculate_penalties(row, "e", "limit") == 268.0
+
+
+def test_penalty_amounts_keep_the_index():
+    index = pd.Index(["b", "a"])
+    amounts = calculate_penalty_amounts(
+        pd.Series([12.0, 1.0], index=index),
+        pd.Series([10.0, 1.0], index=index),
+    )
+    assert amounts.tolist() == [268.0 * 2, 0.0]
+    assert list(amounts.index) == ["b", "a"]

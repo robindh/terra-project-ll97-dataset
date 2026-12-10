@@ -66,3 +66,20 @@ def test_emissions_are_consumption_times_year_specific_factor():
     assert get_carbon_emissions(factors, 2029, row) == emissions_2024
     assert get_carbon_emissions(factors, 2030, row) == emissions_2030
     assert get_carbon_emissions(factors, 2050, row) == emissions_2030
+
+
+def test_single_year_table_has_that_year_only():
+    factors = get_carbon_emissions_by_year_and_energy_type(2030, 2030)
+    assert list(factors) == [2030]
+    assert factors[2030]["Electricity"] == 0.15 / 1000.00
+    assert factors[2030]["Fuel Oil 2"] == 10.24 / 1000.00
+
+
+def test_fuel_oil_and_gas_factors_do_not_change_in_2030():
+    factors = get_carbon_emissions_by_year_and_energy_type(2029, 2030)
+    for energy_type in ("Natural Gas", "Fuel Oil 2", "Fuel Oil 4"):
+        assert factors[2029][energy_type] == factors[2030][energy_type]
+
+
+def test_reversed_year_span_is_empty():
+    assert get_carbon_emissions_by_year_and_energy_type(2030, 2029) == {}

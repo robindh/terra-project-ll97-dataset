@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import os
 import subprocess
@@ -6,8 +7,11 @@ from pathlib import Path
 
 import pandas as pd
 import pandas.testing as pdt
+import pytest
 
+from terra_project_ll97_dataset import build_dataset
 from terra_project_ll97_dataset.arguments import BuildDatasetArguments
+from terra_project_ll97_dataset.dataset import ll84_source
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -27,6 +31,33 @@ def _assert_unfiltered_manifest(result, output_dir: Path, ll84_path: Path, trail
     assert f"file_sha256: {digest}\n" in manifest
     assert "rows_sha256: " in manifest
     assert result.stdout == manifest + trailing
+
+
+def test_ll84_source_error_is_printed_and_exits(monkeypatch, capsys):
+    class Parsed:
+        args = argparse.Namespace()
+
+        def parse_args(self):
+            return None
+
+    class Boom:
+        def run(self):
+            raise ll84_source.Ll84SourceError("no calendar year")
+
+    monkeypatch.setattr(
+        build_dataset.arguments,
+        "BuildDatasetArguments",
+        lambda: Parsed(),
+    )
+    monkeypatch.setattr(
+        build_dataset.dataset_builder,
+        "DatasetBuilder",
+        lambda arguments: Boom(),
+    )
+    with pytest.raises(SystemExit) as error:
+        build_dataset.main()
+    assert error.value.code == 1
+    assert capsys.readouterr().err == "no calendar year\n"
 
 
 def test_help_exits_zero_and_still_accepts_verbose():

@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from terra_project_ll97_dataset.calculator.energy_unit_conversion import (
     aggregate_billing_unit_consumption_times_rate,
@@ -82,3 +83,54 @@ def test_missing_source_column_contributes_zero():
         "Fuel Oil 2": 0.0,
         "Fuel Oil 4": 0.0,
     }
+
+
+def _rates() -> dict[str, float]:
+    return {
+        "Electricity": 1.0,
+        "Natural Gas": 1.0,
+        "Steam": 1.0,
+        "Fuel Oil 2": 1.0,
+        "Fuel Oil 4": 1.0,
+    }
+
+
+def test_zero_consumption_has_zero_total():
+    assert sum_consumption_times_rate(_row(), _rates()) == 0.0
+
+
+def test_column_conversion_matches_each_fuel_divisor():
+    row = _row(
+        **{
+            "Electricity Use - Grid Purchase (kWh)": 250.0,
+            "Natural Gas Use (kBtu)": 1000.0,
+            "District Steam Use (kBtu)": 2388.0,
+            "Fuel Oil #2 Use (kBtu)": 276.0,
+            "Fuel Oil #4 Use (kBtu)": 292.0,
+        }
+    )
+    columns = billing_unit_consumption_by_energy_type(pd.DataFrame([row]))
+    scalar = get_energy_consumption_in_billing_units(row)
+    for name, series in columns.items():
+        assert series.tolist() == [scalar[name]]
+
+
+def test_sum_fuel_products_keeps_the_index():
+    index = pd.Index(["a", "b"], name="BBL")
+    products = [
+        pd.Series([1.0, 2.0], index=index),
+        pd.Series([3.0, 4.0], index=index),
+    ]
+    total = sum_fuel_products(products)
+    assert total.tolist() == [4.0, 6.0]
+    assert list(total.index) == ["a", "b"]
+
+
+def test_missing_rate_raises_key_error():
+    consumption = billing_unit_consumption_by_energy_type(pd.DataFrame([_row()]))
+    with pytest.raises(KeyError):
+        aggregate_billing_unit_consumption_times_rate(
+            consumption,
+            {},
+            sum_fuel_products,
+        )
