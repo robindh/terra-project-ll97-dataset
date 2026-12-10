@@ -59,3 +59,30 @@ def test_numeric_coercion_converts_numbers_and_fills_non_numeric_with_zero():
 
     for column in NUMERIC_COLUMNS:
         assert cleaned[column].tolist() == [12.5, 0.0, 0.0, 0.0]
+
+
+def test_require_ll84_columns_accepts_a_complete_frame():
+    frame = pd.DataFrame(
+        {column: ["x"] for column in REQUIRED_LL84_COLUMNS}
+    )
+    require_ll84_columns(frame, REQUIRED_LL84_COLUMNS)
+
+
+def test_numeric_cleaning_returns_the_same_frame():
+    frame = pd.DataFrame({column: [1.0] for column in NUMERIC_COLUMNS})
+    assert clean_format_numerical_columns(frame) is frame
+
+
+def test_normalise_bbl_keeps_characters_other_than_dash_and_slash():
+    assert normalise_bbl(" 1 00001 0001 ") == "1 00001 0001"
+
+
+def test_one_missing_required_column_uses_the_singular():
+    present = list(REQUIRED_LL84_COLUMNS[:-1])
+    frame = pd.DataFrame({column: [1.0] for column in present})
+    with pytest.raises(
+        MissingLl84ColumnError,
+        match="missing required column:",
+    ) as error:
+        require_ll84_columns(frame, REQUIRED_LL84_COLUMNS)
+    assert error.value.columns == [REQUIRED_LL84_COLUMNS[-1]]
